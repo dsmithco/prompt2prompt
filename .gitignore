@@ -1,0 +1,18 @@
+# Node
+node_modules/
+web/dist/
+*.log
+
+# Rust
+cli/target/
+cli/web-dist/*
+!cli/web-dist/index.html
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+
+# Env
+.env
+.env.*
