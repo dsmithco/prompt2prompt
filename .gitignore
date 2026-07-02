@@ -5,8 +5,8 @@ web/dist/
 
 # Rust
 cli/target/
-cli/web-dist/*
-!cli/web-dist/index.html
+# Populated by scripts/build-web-into-cli.sh; build.rs creates a placeholder
+cli/web-dist/
 
 # Editor / OS
 .DS_Store
