@@ -27,6 +27,7 @@ export const DEFAULT_STATE: AppState = {
     maxTokens: 1024,
     temperature: 0.2,
     similarityMethod: "embedding",
+    judgeTarget: "source",
   },
 };
 

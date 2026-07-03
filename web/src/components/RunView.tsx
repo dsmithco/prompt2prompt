@@ -11,6 +11,24 @@ function pct(x: number | null | undefined): string {
   return x === null || x === undefined ? "n/a" : `${(x * 100).toFixed(1)}%`;
 }
 
+function classify(sim: number | null | undefined, threshold: number): string {
+  if (sim === null || sim === undefined) return "";
+  if (sim >= threshold) return "pass";
+  if (sim >= threshold - 0.1) return "close";
+  return "fail";
+}
+
+function methodLabel(method: RunState["similarityMethodUsed"]): string {
+  switch (method) {
+    case "llm-judge":
+      return "LLM judge";
+    case "lexical":
+      return "lexical similarity";
+    default:
+      return "embedding similarity";
+  }
+}
+
 function CostCards({ state, run }: Props) {
   if (!run) return null;
   const best =
@@ -50,50 +68,94 @@ function CostCards({ state, run }: Props) {
         </span>
         <span className="cost-sub">
           {delta >= 0 ? "-" : "+"}
-          {Math.abs(savingsPct).toFixed(1)}% vs. source at {pct(best?.meanSimilarity)} similarity
+          {Math.abs(savingsPct).toFixed(1)}% vs. source at {pct(best?.meanSimilarity)} score
         </span>
       </div>
     </div>
   );
 }
 
-function IterationDetail({ iteration, state, run }: { iteration: Iteration; state: AppState; run: RunState }) {
+function ReferenceOutputs({ state, run }: { state: AppState; run: RunState }) {
+  if (!run.sourceResults.length) return null;
+  return (
+    <details className="reference-outputs">
+      <summary>
+        Reference outputs · {state.source.model} ({run.sourceResults.length}/{state.cases.length})
+      </summary>
+      <div className="iteration-detail">
+        {state.cases.map((c, i) => {
+          const ref = run.sourceResults.find((r) => r.caseId === c.id);
+          return (
+            <details key={c.id} className="case-detail" open={state.cases.length === 1}>
+              <summary>
+                <span className="case-name">Case {i + 1}</span>
+                {ref ? (
+                  <span className="sim-badge">{ref.usage.outputTokens} out tok</span>
+                ) : (
+                  <span className="sim-badge">running...</span>
+                )}
+                <span className="case-preview">{c.user.slice(0, 80)}</span>
+              </summary>
+              {ref && <pre className="single-output">{ref.output}</pre>}
+            </details>
+          );
+        })}
+      </div>
+    </details>
+  );
+}
+
+function IterationDetail({
+  iteration,
+  state,
+  run,
+}: {
+  iteration: Iteration;
+  state: AppState;
+  run: RunState;
+}) {
   return (
     <div className="iteration-detail">
-      {iteration.results.map((r, i) => {
-        const testCase = state.cases[i];
-        const ref = run.sourceResults[i];
+      {state.cases.map((c, i) => {
+        const r = iteration.results.find((x) => x.caseId === c.id);
+        const ref = run.sourceResults.find((x) => x.caseId === c.id);
         return (
-          <details key={r.caseId} className="case-detail">
+          <details key={c.id} className="case-detail" open={!!r && state.cases.length === 1}>
             <summary>
               <span className="case-name">Case {i + 1}</span>
-              <span className={`sim-badge ${classify(r.similarity, state.settings.threshold)}`}>
-                {pct(r.similarity)}
-              </span>
-              <span className="case-preview">{testCase?.user.slice(0, 80)}</span>
+              {r ? (
+                <span className={`sim-badge ${classify(r.similarity, state.settings.threshold)}`}>
+                  {pct(r.similarity)}
+                </span>
+              ) : (
+                <span className="sim-badge">running...</span>
+              )}
+              <span className="case-preview">{c.user.slice(0, 80)}</span>
             </summary>
-            <div className="compare-grid">
-              <div>
-                <h4>Source · {state.source.model}</h4>
-                <pre>{ref?.output ?? ""}</pre>
-              </div>
-              <div>
-                <h4>Destination · {state.dest.model}</h4>
-                <pre>{r.output}</pre>
-              </div>
-            </div>
+            {r && (
+              <>
+                <div className="compare-grid">
+                  <div>
+                    <h4>Source · {state.source.model}</h4>
+                    <pre>{ref?.output ?? ""}</pre>
+                  </div>
+                  <div>
+                    <h4>Destination · {state.dest.model}</h4>
+                    <pre>{r.output}</pre>
+                  </div>
+                </div>
+                {r.reasoning && (
+                  <p className="judge-note">
+                    <strong>Judge:</strong> {r.reasoning}
+                  </p>
+                )}
+              </>
+            )}
           </details>
         );
       })}
     </div>
   );
-}
-
-function classify(sim: number | null, threshold: number): string {
-  if (sim === null) return "";
-  if (sim >= threshold) return "pass";
-  if (sim >= threshold - 0.1) return "close";
-  return "fail";
 }
 
 export function RunView({ state, run }: Props) {
@@ -104,6 +166,11 @@ export function RunView({ state, run }: Props) {
 
   const best = run.bestIteration !== null ? run.iterations[run.bestIteration] : undefined;
   const reachedThreshold = !!best && best.meanSimilarity >= state.settings.threshold;
+  const running = run.status === "running";
+  // While running, default the open panel to the newest iteration so outputs
+  // stream in visibly; an explicit click still wins.
+  const activeIteration =
+    openIteration ?? (running && run.iterations.length ? run.iterations.length - 1 : null);
 
   const copyPrompt = async () => {
     if (!best) return;
@@ -116,8 +183,8 @@ export function RunView({ state, run }: Props) {
     <section className="card run-view" aria-live="polite">
       <header className="card-head">
         <h2>
-          {run.status === "running" && <span className="spinner" aria-hidden="true" />}
-          {run.status === "running"
+          {running && <span className="spinner" aria-hidden="true" />}
+          {running
             ? run.phase
             : run.status === "done"
               ? reachedThreshold
@@ -128,37 +195,49 @@ export function RunView({ state, run }: Props) {
                 : "Run failed"}
         </h2>
         {run.error && <p className="error-text">{run.error}</p>}
-        {run.similarityMethodUsed === "lexical" &&
-          state.settings.similarityMethod === "embedding" && (
-            <p className="hint">Embedding model unavailable; scores used lexical fallback.</p>
-          )}
+        {run.similarityMethodUsed && (
+          <p className="hint">Scored with {methodLabel(run.similarityMethodUsed)}.</p>
+        )}
       </header>
+
+      <ReferenceOutputs state={state} run={run} />
 
       {run.iterations.length > 0 && (
         <>
           <div className="iteration-timeline" role="list">
-            {run.iterations.map((it) => (
-              <button
-                key={it.index}
-                type="button"
-                role="listitem"
-                className={`timeline-node ${classify(it.meanSimilarity, state.settings.threshold)} ${
-                  openIteration === it.index ? "open" : ""
-                } ${run.bestIteration === it.index ? "best" : ""}`}
-                onClick={() =>
-                  setOpenIteration(openIteration === it.index ? null : it.index)
-                }
-              >
-                <span className="timeline-label">Iter {it.index + 1}</span>
-                <span className="timeline-score">{pct(it.meanSimilarity)}</span>
-                {run.bestIteration === it.index && <span className="timeline-best">best</span>}
-              </button>
-            ))}
+            {run.iterations.map((it) => {
+              const complete = it.results.length === state.cases.length && it.meanSimilarity > 0;
+              return (
+                <button
+                  key={it.index}
+                  type="button"
+                  role="listitem"
+                  className={`timeline-node ${
+                    complete ? classify(it.meanSimilarity, state.settings.threshold) : ""
+                  } ${activeIteration === it.index ? "open" : ""} ${
+                    run.bestIteration === it.index && !running ? "best" : ""
+                  }`}
+                  onClick={() =>
+                    setOpenIteration(openIteration === it.index ? null : it.index)
+                  }
+                >
+                  <span className="timeline-label">Iter {it.index + 1}</span>
+                  <span className="timeline-score">
+                    {complete
+                      ? pct(it.meanSimilarity)
+                      : `${it.results.length}/${state.cases.length}`}
+                  </span>
+                  {run.bestIteration === it.index && !running && (
+                    <span className="timeline-best">best</span>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
-          {openIteration !== null && run.iterations[openIteration] && (
+          {activeIteration !== null && run.iterations[activeIteration] && (
             <IterationDetail
-              iteration={run.iterations[openIteration]}
+              iteration={run.iterations[activeIteration]}
               state={state}
               run={run}
             />

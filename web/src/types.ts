@@ -60,6 +60,8 @@ export interface CaseResult {
   output: string;
   usage: Usage;
   similarity: number | null;
+  /** Present when an LLM judge scored this case */
+  reasoning?: string;
 }
 
 export interface Iteration {
@@ -69,7 +71,7 @@ export interface Iteration {
   meanSimilarity: number;
 }
 
-export type SimilarityMethod = "embedding" | "lexical";
+export type SimilarityMethod = "embedding" | "lexical" | "llm-judge";
 
 export interface Settings {
   threshold: number;
@@ -77,6 +79,8 @@ export interface Settings {
   maxTokens: number;
   temperature: number;
   similarityMethod: SimilarityMethod;
+  /** Which configured endpoint acts as the judge when similarityMethod is llm-judge */
+  judgeTarget: "source" | "dest";
 }
 
 export interface LogEntry {

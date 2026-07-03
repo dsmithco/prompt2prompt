@@ -17,8 +17,8 @@ Prompt2Prompt then:
 
 1. Runs your test prompts on the source model to produce reference outputs
 2. Runs the same prompts on the destination model
-3. Scores each output against its reference using sentence embeddings (all-MiniLM-L6-v2, a BERT-family sentence transformer running in your browser via Transformers.js), with a lexical fallback
-4. If the mean similarity is below your threshold, asks the destination model to rewrite the system prompt to close the specific gaps it can see, then re-runs
+3. Scores each output against its reference. Two scoring methods: sentence embeddings (all-MiniLM-L6-v2, a BERT-family sentence transformer running in your browser via Transformers.js, with a lexical fallback), or LLM as judge, where the source or destination model grades each output pair 0 to 100 and names the concrete gaps
+4. If the mean score is below your threshold, asks the destination model to rewrite the system prompt to close the gaps (the judge's per-case notes are included as guidance), then re-runs
 5. Repeats until the threshold is met or max iterations is reached
 6. Shows the cost of 1,000 requests on the source vs. the destination, computed from the actual token usage of the run
 
@@ -124,9 +124,15 @@ The Vite dev server proxies `/api` to `127.0.0.1:8787`, so you can run `cargo ru
 - Tagging `v*` builds and publishes binaries for all supported platforms (`.github/workflows/release.yml`).
 - Analytics: the site uses Cloudflare Web Analytics (free, cookie-less) only when the `CF_BEACON_TOKEN` repository variable is set. Create a site token in the Cloudflare dashboard under Web Analytics, then add it as a GitHub Actions variable. Forks and local builds ship with analytics off.
 
-## How similarity works
+## How scoring works
 
-Outputs are embedded with all-MiniLM-L6-v2 through Transformers.js (WASM or WebGPU, fully client-side). Long outputs are chunked and mean-pooled. The score is the cosine similarity of the normalized embeddings, clamped to 0..1. If the model cannot load (offline, blocked CDN), scoring falls back to a lexical measure: cosine over word counts blended with character-trigram overlap. The UI tells you which method was used.
+Every run shows the raw outputs: the source model's reference outputs and each iteration's destination outputs stream into the results view as they arrive, side by side per test case.
+
+- **Embeddings (default):** outputs are embedded with all-MiniLM-L6-v2 through Transformers.js (WASM or WebGPU, fully client-side). Long outputs are chunked and mean-pooled; the score is the cosine similarity of the normalized embeddings, clamped to 0..1. If the model cannot load (offline, blocked CDN), scoring falls back to the lexical measure below.
+- **LLM as judge:** the source or destination model (your choice) grades each reference/candidate pair 0 to 100 on factual agreement, completeness, tone, format, and length, and returns a short diagnosis of the gaps. The diagnosis is shown per case and passed to the prompt rewriter, which usually makes iterations converge faster. Adds one judge call per test prompt per iteration; falls back to embeddings if a judge call fails.
+- **Lexical:** cosine over word counts blended with character-trigram overlap. No downloads, no extra calls.
+
+The UI tells you which method actually scored the run.
 
 ## Cost math
 

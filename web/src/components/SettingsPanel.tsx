@@ -69,7 +69,7 @@ export function SettingsPanel({ settings, onChange }: Props) {
         </label>
 
         <label className="field">
-          <span>Similarity method</span>
+          <span>Scoring method</span>
           <select
             value={settings.similarityMethod}
             onChange={(e) =>
@@ -80,9 +80,25 @@ export function SettingsPanel({ settings, onChange }: Props) {
             }
           >
             <option value="embedding">Embeddings (MiniLM, in-browser)</option>
+            <option value="llm-judge">LLM as judge</option>
             <option value="lexical">Lexical (fast, no download)</option>
           </select>
         </label>
+
+        {settings.similarityMethod === "llm-judge" && (
+          <label className="field">
+            <span>Judge runs on</span>
+            <select
+              value={settings.judgeTarget}
+              onChange={(e) =>
+                onChange({ ...settings, judgeTarget: e.target.value as Settings["judgeTarget"] })
+              }
+            >
+              <option value="source">Source model</option>
+              <option value="dest">Destination model</option>
+            </select>
+          </label>
+        )}
       </div>
 
       {settings.similarityMethod === "embedding" && (
@@ -90,6 +106,14 @@ export function SettingsPanel({ settings, onChange }: Props) {
           {embedderStatus === "ready"
             ? "Embedding model loaded and cached."
             : "First run downloads a ~25 MB sentence-embedding model (all-MiniLM-L6-v2), then it is cached by your browser. Falls back to lexical similarity if it cannot load."}
+        </p>
+      )}
+
+      {settings.similarityMethod === "llm-judge" && (
+        <p className="micro">
+          The judge model scores each output pair 0 to 100 and names the concrete gaps; its notes
+          are shown per case and fed to the prompt rewriter. Adds one judge call per test prompt
+          per iteration. Falls back to embeddings if a judge call fails.
         </p>
       )}
     </section>

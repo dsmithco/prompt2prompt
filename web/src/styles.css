@@ -688,6 +688,73 @@ input[type="range"] {
   margin: 0;
 }
 
+/* ---------- reference outputs & judge notes ---------- */
+
+.reference-outputs {
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  padding: 0 14px;
+}
+
+.reference-outputs > summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text-dim);
+  list-style: none;
+}
+
+.reference-outputs > summary::-webkit-details-marker {
+  display: none;
+}
+
+.reference-outputs > summary::before {
+  content: "\25B8  ";
+  color: var(--accent);
+}
+
+.reference-outputs[open] > summary::before {
+  content: "\25BE  ";
+}
+
+.reference-outputs .iteration-detail {
+  padding-bottom: 12px;
+}
+
+.single-output {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.55;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  margin: 0 14px 14px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 340px;
+  overflow: auto;
+}
+
+.judge-note {
+  margin: 0 14px 14px;
+  padding: 10px 12px;
+  font-size: 14px;
+  color: var(--text-dim);
+  background: rgba(197, 242, 74, 0.06);
+  border: 1px solid rgba(197, 242, 74, 0.25);
+  border-radius: var(--radius-sm);
+}
+
+.judge-note strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+
 /* ---------- log ---------- */
 
 .run-log {
